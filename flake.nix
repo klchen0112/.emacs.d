@@ -23,7 +23,7 @@
   };
 
   inputs = {
-    nixpkgs.url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-weekly/0.1";
+    nixpkgs.follows = "emacs-overlay/nixpkgs";
 
     systems.url = "github:nix-systems/default";
 
@@ -35,10 +35,7 @@
 
     pkgs-by-name-for-flake-parts.url = "github:drupol/pkgs-by-name-for-flake-parts";
 
-    emacs-overlay = {
-      url = "github:nix-community/emacs-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    emacs-overlay.url = "github:nix-community/emacs-overlay";
 
     # Emacs Twist
     org-babel.url = "github:emacs-twist/org-babel";

@@ -36,8 +36,8 @@ jobs:
           cd nix/twist/lock
           nix flake update
           cd "$GITHUB_WORKSPACE"
-          nix run .#update --impure
-          nix run .#lock --impure
+          nix run .#update --impure --accept-flake-config
+          nix run .#lock --impure --accept-flake-config
 
       - uses: peter-evans/create-pull-request@v8
         with:
