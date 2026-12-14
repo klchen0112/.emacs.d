@@ -1716,11 +1716,11 @@
     "org-wiki": {
       "flake": false,
       "locked": {
-        "lastModified": 1795690432,
-        "narHash": "sha256-Uqc0tyA+xqfDcP+c8UF20cQCEi41+x7dfznFe5aAfVQ=",
+        "lastModified": 1797262397,
+        "narHash": "sha256-5mlWVwmVNj3w8uiSlEVzSl1z8Lm7kmKeIkPaYeLt0ig=",
         "owner": "klchen0112",
         "repo": "org-wiki",
-        "rev": "6403ecd092fa9b9d3bcdbca5c101275d6d009973",
+        "rev": "d631bd4d4320d8c90b4fd3d7b42806e6698c4ba7",
         "type": "github"
       },
       "original": {

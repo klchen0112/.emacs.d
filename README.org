@@ -2093,6 +2093,11 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
 把匹配的 Org-roam 节点写成 =Relations= 段下的 =id:= 链接。默认最多关联五个目标。
 若多个可见节点同名，写出目标的 ID 即可指定其中一个。
 
+=org-wiki-digest-mode= 默认启用，通过 Pi ACP 会话（=agent-shell-pi-make-agent-config=）
+维护 =org-wiki-root/wiki-digest.org=。它会在启动时、本地 Org 笔记保存后以及每 24 小时
+后台检查并增量刷新总览与实体反链（每次最多补充 5 条关联候选），也可通过
+=org-wiki-digest-refresh=（前缀键 =r=）手动刷新。
+
 #+begin_src emacs-lisp
   (defconst kl/org-wiki-directory (expand-file-name "wiki/" org-directory))
   ;; 一个服务名绑定一个工作区：项目记忆就落在该工作区的项目键下。
@@ -2110,7 +2115,7 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
   (setup org-wiki
     (:package org-wiki)
     (:load-after org-roam)
-    (:require org-wiki org-wiki-commands org-wiki-health org-wiki-qmd)
+    (:require org-wiki org-wiki-commands org-wiki-health org-wiki-qmd org-wiki-digest)
     (:option org-wiki-search-backend 'auto
              org-wiki-qmd-enabled t
              org-wiki-qmd-program (expand-file-name "~/.npm-global/bin/qmd")
@@ -2118,18 +2123,23 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
              org-wiki-qmd-search-mode 'search
              org-wiki-qmd-cache-directory
              (expand-file-name "org-wiki/qmd/"
-                               (or (getenv "XDG_CACHE_HOME") "~/.cache/")))
+                               (or (getenv "XDG_CACHE_HOME") "~/.cache/"))
+             org-wiki-digest-agent-config-function #'agent-shell-pi-make-agent-config
+             org-wiki-digest-interval (* 24 3600)
+             org-wiki-digest-related-limit 5)
     (:when-loaded
       ;; 目录不存在时先建好：候选发现和 org-roam 索引都按它找文件。
-      (make-directory kl/org-wiki-directory t))
+      (make-directory kl/org-wiki-directory t)
+      (org-wiki-digest-mode 1))
     (:with-map kl-notes-prefix-map
-      ;; 前缀键图：s 搜索 / f 按标题挑 / b 反链 / m 属性 / h 体检
+      ;; 前缀键图：s 搜索 / f 按标题挑 / b 反链 / m 属性 / h 体检 / r 刷新总览
       (:bind "w" 'org-wiki-command-map))
     (:with-map org-wiki-command-map
       ;; qmd 的维护由用户显式触发。
       (:bind "S" 'org-wiki-qmd-setup)
       (:bind "u" 'org-wiki-qmd-sync)
-      (:bind "d" 'org-wiki-qmd-status))
+      (:bind "d" 'org-wiki-qmd-status)
+      (:bind "r" 'org-wiki-digest-refresh))
     )
 #+end_src
 ** citar
