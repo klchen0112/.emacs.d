@@ -2712,10 +2712,30 @@ LLM 客户端。API key 不写进配置：`gptel-api-key' 保持默认的
 #+end_src
 
 ** Agent Shell
+当会话和对应的 viewport 都不可见时，KnockKnock 会在图形界面提示权限请求和轮次完成。浮窗显示期间按 =RET= 可返回该会话。
+
 #+begin_src emacs-lisp
   (setup agent-shell
     (:package agent-shell)
-    )
+    (defun my/agent-shell-meow-on-select (window)
+      "Enter Meow insert state when WINDOW selects this buffer."
+      (when (and (eq window (selected-window))
+                 (eq (window-buffer window) (current-buffer))
+                 (bound-and-true-p meow-mode)
+                 (not meow-insert-mode))
+        (meow-insert-mode 1)))
+
+    (defun my/agent-shell-meow-setup ()
+      (add-hook 'window-buffer-change-functions #'my/agent-shell-meow-on-select nil t)
+      (add-hook 'window-selection-change-functions #'my/agent-shell-meow-on-select nil t))
+
+    (dolist (mode '(agent-shell-mode agent-shell-viewport-edit-mode))
+      (add-to-list 'meow-mode-state-list (cons mode 'insert))
+      (add-hook (intern (format "%s-hook" mode)) #'my/agent-shell-meow-setup)))
+
+  (setup agent-shell-knockknock
+    (:package agent-shell-knockknock)
+    (:hook-into agent-shell-mode))
 #+end_src
 
 ** kkp

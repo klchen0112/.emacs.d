@@ -13,6 +13,12 @@
       repo = "agent-shell";
       type = "github";
     };
+    agent-shell-knockknock = {
+      flake = false;
+      owner = "xenodium";
+      repo = "agent-shell-knockknock";
+      type = "github";
+    };
     aio = {
       flake = false;
       owner = "skeeto";
@@ -387,6 +393,12 @@
       flake = false;
       owner = "benotn";
       repo = "kkp";
+      type = "github";
+    };
+    knockknock = {
+      flake = false;
+      owner = "konrad1977";
+      repo = "knockknock";
       type = "github";
     };
     kotlin-mode = {

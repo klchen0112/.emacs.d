@@ -32,6 +32,22 @@
         "type": "github"
       }
     },
+    "agent-shell-knockknock": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1773673492,
+        "narHash": "sha256-R7bvk2v9togbPiGKOXDAKCMStrL1bbRJoTdBtj0PdlU=",
+        "owner": "xenodium",
+        "repo": "agent-shell-knockknock",
+        "rev": "56732434067fe1874dcda62c491f7800bdc0a2f3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "xenodium",
+        "repo": "agent-shell-knockknock",
+        "type": "github"
+      }
+    },
     "aio": {
       "flake": false,
       "locked": {
@@ -1041,6 +1057,22 @@
         "type": "github"
       }
     },
+    "knockknock": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1767769612,
+        "narHash": "sha256-hTkXfXMIEL4GtZV177/6uFybdmH+zxwsDnaXSXvG4hs=",
+        "owner": "konrad1977",
+        "repo": "knockknock",
+        "rev": "0920b9b390d4b4cc0818574e115d87eb245a41b5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "konrad1977",
+        "repo": "knockknock",
+        "type": "github"
+      }
+    },
     "kotlin-mode": {
       "flake": false,
       "locked": {
@@ -1862,6 +1894,7 @@
       "inputs": {
         "acp": "acp",
         "agent-shell": "agent-shell",
+        "agent-shell-knockknock": "agent-shell-knockknock",
         "aio": "aio",
         "avy": "avy",
         "benchmark-init": "benchmark-init",
@@ -1925,6 +1958,7 @@
         "justl": "justl",
         "keyfreq": "keyfreq",
         "kkp": "kkp",
+        "knockknock": "knockknock",
         "kotlin-mode": "kotlin-mode",
         "kubed": "kubed",
         "language-id": "language-id",
