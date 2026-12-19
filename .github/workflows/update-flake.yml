@@ -6,8 +6,8 @@ name: Update flake inputs
 on:
   workflow_dispatch:
   schedule:
-    # GitHub cron uses UTC: 1st of every month, 01:00 UTC = 09:00 Asia/Shanghai
-    - cron: "0 1 1 * *"
+    # GitHub cron uses UTC: every Thursday, 01:00 UTC = 09:00 Asia/Shanghai
+    - cron: "0 1 * * 4"
 
 permissions:
   contents: write

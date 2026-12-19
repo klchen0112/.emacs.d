@@ -6,8 +6,8 @@ name: Update Emacs packages
 on:
   workflow_dispatch:
   schedule:
-    # GitHub cron uses UTC: 1st of every month, 02:00 UTC = 10:00 Asia/Shanghai
-    - cron: "0 2 1 * *"
+    # GitHub cron uses UTC: every Thursday, 02:00 UTC = 10:00 Asia/Shanghai
+    - cron: "0 2 * * 4"
 
 permissions:
   contents: write
