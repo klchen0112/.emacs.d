@@ -56,7 +56,7 @@ in
           earlyInitFile = pkgs.writeText "early-init.el" (filterReadme [
             archiveFilter
             earlySelector
-            (featureFilter cfg.settings.extraFeatures)
+            (featureFilter cfg.settings.features)
           ]);
           createManifestFile = true;
           createInitFile = true;
@@ -67,6 +67,9 @@ in
           };
         };
         services.emacs.client.enable = cfg.serviceIntegration.enable;
+        # `home.packages` owns desktop fonts (discovered via fontconfig) and
+        # user-facing CLI tools; `:nixpkgs` in README.org is reserved strictly
+        # for executables required directly on the Emacs wrapper PATH.
         home.packages =
           with pkgs;
           [
@@ -75,32 +78,19 @@ in
             # org mode dot
             graphviz
             imagemagick
-            # mpvi required
-            # tesseract5
-            # ffmpeg
-            # poppler
-            # ffmpegthumbnailer
-            # mediainfo
-            # sqlite
-            # email
-            # mu4e
-            # spell check
-            # hunspell
-            # languagetool
-            # for emacs lsp booster
-            pkg-config
-            # Font families used in my Emacs config
-
+            # Font families used in Emacs configuration
             nerd-fonts."m+"
-            # emoji
-            twemoji-color-font
+            nerd-fonts.symbols-only
+            noto-fonts
+            noto-fonts-cjk-sans
             noto-fonts-color-emoji # 彩色的表情符号字体
-
+            twemoji-color-font
+            liberation_ttf
+            freefont_ttf
           ]
           ++ (lib.optionals pkgs.stdenv.hostPlatform.isDarwin) [
             # pngpaste for org mode download clip
             pngpaste
-            # org-reminders
           ];
 
       }

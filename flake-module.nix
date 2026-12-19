@@ -28,6 +28,16 @@ let
     org-babel.overlays.default
     self.overlays.default
   ];
+  mkLocalOverlay = config: _final: _prev: {
+    inherit (config.packages)
+      emacsPlus
+      chai-python
+      emacs-env-all-features
+      emacs-temp-all-features
+      ;
+    initEl = config.packages.initEl-all-features;
+    earlyInitEl = config.packages.earlyInitEl-all-features;
+  };
 in
 {
   flake = {
@@ -45,16 +55,7 @@ in
     overlays.default =
       final: prev:
       withSystem prev.stdenv.hostPlatform.system (
-        { config, ... }:
-        {
-          emacsPlus = config.packages.emacsPlus;
-          initEl = config.packages.initEl-all-features;
-          earlyInitEl = config.packages.earlyInitEl-all-features;
-          emacs-env-all-features = config.packages.emacs-env-all-features;
-          emacs-temp-all-features = config.packages.emacs-temp-all-features;
-          render-core = config.packages.render-core;
-          chai-python = config.packages.chai-python;
-        }
+        { config, ... }: mkLocalOverlay config final prev
       );
   };
 
@@ -71,16 +72,10 @@ in
         inherit makeConfig;
       };
       _module.args.pkgs = import inputs.nixpkgs {
-        overlays = overlays ++ [
-          (final: prev: {
-            emacsPlus = config.packages.emacsPlus;
-            initEl = config.packages.initEl-all-features;
-            earlyInitEl = config.packages.earlyInitEl-all-features;
-            emacs-env-all-features = config.packages.emacs-env-all-features;
-            emacs-temp-all-features = config.packages.emacs-temp-all-features;
-            render-core = config.packages.render-core;
-            chai-python = config.packages.chai-python;
-          })
+        overlays = [
+          inputs.emacs-overlay.overlays.default
+          inputs.org-babel.overlays.default
+          (mkLocalOverlay config)
         ];
         inherit system;
       };
@@ -111,10 +106,7 @@ in
         };
         emacs-env-all-features = makeConfig {
           inherit pkgs;
-          initFile = pkgs.writeText "init.el" (filterReadme [
-            archiveFilter
-            earlyFilter
-          ]);
+          initFile = initEl-all-features;
         };
 
         emacs-temp-base = pkgs.callPackage ./nix/lib/tmpInitDirWrapper.nix { } {

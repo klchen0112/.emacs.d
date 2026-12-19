@@ -6,30 +6,6 @@
 }:
 final: prev:
 builtins.intersectAttrs prev {
-  #pdf-tools = prev.pdf-tools.overrideAttrs (old: {
-  #  CXXFLAGS = "-std=c++17";
-
-  #  nativeBuildInputs = [
-  #    pkgs.autoconf
-  #    pkgs.automake
-  #    pkgs.pkg-config
-  #    pkgs.removeReferencesTo
-  #  ];
-
-  #  buildInputs = old.buildInputs ++ [
-  #    pkgs.libpng
-  #    pkgs.zlib
-  #    pkgs.poppler
-  #  ];
-
-  #  preBuild = ''
-  #    ls -alh
-  #    bash ./server/autobuild
-  #    cp server/epdfinfo .
-
-  #    rm -r Makefile lisp server'';
-
-  #});
   pdf-tools = prev.pdf-tools.overrideAttrs (old: {
     nativeBuildInputs = with pkgs; [
       autoconf
@@ -54,10 +30,6 @@ builtins.intersectAttrs prev {
     '';
   });
 
-  reader = prev.reader.overrideAttrs (old: {
-    buildInputs = old.buildInputs ++ (with pkgs; [ breakpointHook ]);
-    files = ''(:defaults "${lib.getLib pkgs.render-core}/lib/render-core.*"))'';
-  });
   chai = prev.chai.overrideAttrs (old: {
     # `convert-to-org.py` extracted PDF text with the layout's visual wrapping
     # intact, so an imported book kept a newline in the middle of every

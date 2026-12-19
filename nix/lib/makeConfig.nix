@@ -61,12 +61,39 @@ in
       extraSiteStartElisp =
         let
           treesitterPackage = emacsPackage.pkgs.treesit-grammars.with-grammars (
-            _:
-            # tree-sitter-razor is marked as broken, so it needs to be
-            # excluded from the config.
-            (builtins.filter (
-              grammar: ((grammar.meta or { }).broken or null) != true
-            ) pkgs.tree-sitter.allGrammars)
+            p:
+            with p;
+            [
+              tree-sitter-bash
+              tree-sitter-c
+              tree-sitter-cmake
+              tree-sitter-cpp
+              tree-sitter-css
+              tree-sitter-dockerfile
+              tree-sitter-elisp
+              tree-sitter-go
+              tree-sitter-gomod
+              tree-sitter-gowork
+              tree-sitter-html
+              tree-sitter-java
+              tree-sitter-javascript
+              tree-sitter-jsdoc
+              tree-sitter-json
+              tree-sitter-kotlin
+              tree-sitter-lua
+              tree-sitter-make
+              tree-sitter-markdown
+              tree-sitter-markdown-inline
+              tree-sitter-nix
+              tree-sitter-nu
+              tree-sitter-python
+              tree-sitter-rust
+              tree-sitter-toml
+              tree-sitter-tsx
+              tree-sitter-typescript
+              tree-sitter-yaml
+              tree-sitter-zig
+            ]
           );
         in
         ''
