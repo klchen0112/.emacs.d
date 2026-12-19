@@ -24,13 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: DeterminateSystems/determinate-nix-action@v3
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
 
-      # Unauthenticated: Nix resolves the 151 `github:` inputs through the
-      # anonymous GitHub API (60 req/h). If this ever fails with
-      # "rate limit exceeded", add
-      #   with:
-      #     extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-      # to determinate-nix-action above.
+      # Authenticated with GITHUB_TOKEN so resolving the 151 `github:` inputs
+      # does not hit the 60 req/h anonymous GitHub API limit.
       - name: Update package revisions
         run: |
           cd nix/twist/lock
