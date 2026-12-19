@@ -56,7 +56,6 @@ load sequence.
    initial-major-mode 'fundamental-mode
    inhibit-compacting-font-caches t
    load-prefer-newer t
-   native-comp-async-report-warnings-errors 'slient
    ;; Emacs 30+ startup optimizations
    inhibit-splash-screen t
    inhibit-startup-banner t
@@ -100,12 +99,11 @@ load sequence.
 #+begin_src emacs-lisp
   (eval-when-compile
     (setup-define :package
-      (lambda (package)
-        ()
-        )
+      (lambda (_package) nil)
       :documentation "Fake installation of PACKAGE for twist-nix."
-      :repeatable
-      ))
+      :repeatable t
+      :shorthand (lambda (package)
+                   (or (car-safe (cadr package)) (cadr package)))))
 #+end_src
 
 *** :defer
@@ -124,15 +122,13 @@ load sequence.
 *** :reformatters
 #+begin_src emacs-lisp
   (eval-when-compile
-    (setup-define
-     :reformatters (lambda  (&rest entries)
-  		   (let ((feature (setup-get 'feature)))
-  		     (macroexp-progn
-  		      (mapcar (pcase-lambda (`(,name . ,args))
-  				`(reformatter-define ,name ,@args))
-  			      entries)))))
-    :documentation "Define reformatters."
-    )
+    (setup-define :reformatters
+      (lambda (&rest entries)
+        (macroexp-progn
+         (mapcar (pcase-lambda (`(,name . ,args))
+                   `(reformatter-define ,name ,@args))
+                 entries)))
+      :documentation "Define reformatters."))
 #+end_src
 
 *** :load-after
@@ -159,9 +155,9 @@ load sequence.
     )
 #+end_src
 *** :nixpkgs
-#+begin_src emacs-lisp :yes
+#+begin_src emacs-lisp
   (eval-when-compile
-    (setup-define :nixpkgs (lambda (&rest nixpkgs) ())
+    (setup-define :nixpkgs (lambda (&rest _nixpkgs) nil)
      :documentation "Fake installation of packages from NIXPKGS for executables."))
 #+end_src
 
@@ -184,17 +180,15 @@ load sequence.
 
 *** :prefix-map
 #+begin_src emacs-lisp
-  (eval-when-compile (setup-define :prefix-map
-    (lambda (prefix prefix-map)
-      `(define-key ,(setup-get 'map) ,prefix ,(if (boundp prefix-map)
-  					     prefix-map
-  					     (define-prefix-command prefix-map)
-  					     )
-  		 )
-  		 )
-    :documentation "Define a prefix map named MAP, and associate it to PREFIX in PARENT"
-    :repeatable t)
-  )
+  (eval-when-compile
+    (setup-define :prefix-map
+      (lambda (prefix prefix-map)
+        `(progn
+           (unless (boundp ',prefix-map)
+             (define-prefix-command ',prefix-map))
+           (define-key ,(setup-get 'map) ,prefix ',prefix-map)))
+      :documentation "Define a prefix map named PREFIX-MAP and bind it to PREFIX in current map."
+      :repeatable t))
 #+end_src
 *** org-babel
 #+begin_src emacs-lisp
@@ -202,17 +196,16 @@ load sequence.
     (setup-define :org-babel-language
       (lambda (t-or-language)
         (let ((language (if (eq t-or-language t)
-  			  (thread-last
-  			    (setup-get 'feature)
-  			    (symbol-name)
-  			    (string-remove-prefix "ob-")
-  			    (intern))
-  			t-or-language)))
-  	`(with-eval-after-load 'ob
-  	   (cl-pushnew '(,language . t) org-babel-load-languages))))
-      :documentation "Define file names indicating the project root."
-      :repeatable t)
-    )
+                            (thread-last
+                              (setup-get 'feature)
+                              (symbol-name)
+                              (string-remove-prefix "ob-")
+                              (intern))
+                          t-or-language)))
+          `(with-eval-after-load 'ob
+             (cl-pushnew '(,language . t) org-babel-load-languages :test #'equal))))
+      :documentation "Register LANGUAGE in `org-babel-load-languages'."
+      :repeatable t))
 #+end_src
 
 ** org-src-lang
@@ -251,7 +244,7 @@ load sequence.
         native-comp-async-report-warnings-errors init-file-debug)
 
   ;; Emacs 30+ native-comp verbose settings
-  (setq native-comp-verbose init-file-debug)
+  (setq native-comp-verbose (if init-file-debug 3 0))
 
   (setq jka-compr-verbose init-file-debug)
   (setq byte-compile-warnings init-file-debug
@@ -275,15 +268,37 @@ load sequence.
   ;; Don't ping things that look like domain names.
   (setq ffap-machine-p-known 'reject)
 #+end_src
+** Disable GUI components :early:
+#+begin_src emacs-lisp
+  (setq use-dialog-box nil)
+  (menu-bar-mode -1)
+  (tooltip-mode -1)
+  (when (fboundp 'tool-bar-mode)
+    (tool-bar-mode -1))
+  (when (fboundp 'scroll-bar-mode)
+    (scroll-bar-mode -1))
+  ;; 添加到.emacs或init.el
+  (push '(menu-bar-lines . 0)   default-frame-alist)
+  (push '(tool-bar-lines . 0)   default-frame-alist)
+  (push '(vertical-scroll-bars) default-frame-alist)
+  (push '(horizontal-scroll-bars) default-frame-alist)
+  (push '(undecorated-round . t) default-frame-alist)
+  (push '(left-fringe . 1) default-frame-alist)
+  (push '(right-fringe . 1) default-frame-alist)
+  (when (boundp 'pgtk-wait-for-event-timeout)
+    (setq pgtk-wait-for-event-timeout 0.001))
+
+
+  (when (boundp 'w32-get-true-file-attributes)
+    (setq w32-get-true-file-attributes nil    ; decrease file IO workload
+          w32-pipe-read-delay 0               ; faster IPC
+          w32-pipe-buffer-size (* 64 1024)))  ; read more at a time (was 4K)
+#+end_src
 * Basic setting
 :PROPERTIES:
 :header-args:emacs-lisp: :tangle init.el
 :END:
 
-** load path
-
-#+begin_src emacs-lisp
-#+end_src
 ** Constants
 *** System Constants
 #+begin_src emacs-lisp
@@ -291,7 +306,7 @@ load sequence.
   (defconst IS-LINUX (eq system-type 'gnu/linux))
   (defconst IS-WINDOWS (eq system-type 'windows-nt))
   (defconst IS-BSD (or IS-MAC (eq system-type 'berkeley-unix)))
-  (defconst IS-WSL (featurep :system 'wsl))
+  (defconst IS-WSL (and IS-LINUX (not (null (getenv "WSL_DISTRO_NAME")))))
 #+end_src
 *** emacs-directory
 #+begin_src emacs-lisp
@@ -321,21 +336,16 @@ load sequence.
 #+begin_src emacs-lisp
   (setup keyfreq
     (:package keyfreq)
-    (:option keyfreq-mode 1
-  	   keyfreq-autosavemode 1))
+    (:with-function keyfreq-mode
+      (:hook-into after-init-hook))
+    (:with-function keyfreq-autosave-mode
+      (:hook-into after-init-hook)))
 
-#+end_src
-** treesit
-#+begin_src emacs-lisp
-  (setup treesit
-    (:only-if (fboundp 'treesit-available-p))
-    )
 #+end_src
 ** localization
 #+begin_src emacs-lisp
   (setup localization
-    (:option calendar-week-start-day 1)
-    )
+    (setopt calendar-week-start-day 1))
 #+end_src
 ** prefix-keymap
 #+begin_src emacs-lisp
@@ -355,10 +365,9 @@ load sequence.
   (setup gcmh
     (:package gcmh)
     (:hook-into after-init-hook)
-    (:option gcmh-idle-delay 'auto
-             gcmh-high-cons-threshold (* 16 1024 1024)
-             gcmh-verbose init-file-debug)
-    )
+    (setopt gcmh-idle-delay 'auto
+            gcmh-high-cons-threshold (* 16 1024 1024)
+            gcmh-verbose init-file-debug))
 #+end_src
 
 ** performance
@@ -380,13 +389,11 @@ load sequence.
 
   (setup ef-themes
     (:package ef-themes)
-    (:load-after modus-themes)
     (:require ef-themes)
-    (:option
-     ef-themes-take-over-modus-themes-mode 1)
+    (ef-themes-take-over-modus-themes-mode 1)
     (modus-themes-include-derivatives-mode 1)
     (:when-loaded
-      (:option
+      (setopt
        modus-themes-to-rotate modus-themes-items
        modus-themes-mixed-fonts t
        modus-themes-variable-pitch-ui t
@@ -395,37 +402,10 @@ load sequence.
        modus-themes-completions '((t . (bold)))
        modus-themes-prompts '(bold)
        modus-themes-common-palette-overrides nil
-       modus-themes-disable-otehr-themes t)
+       modus-themes-disable-other-themes t)
       (modus-themes-load-theme 'ef-elea-dark)
       ;;(ef-themes-load-random)
-      )
-    )
-#+end_src
-** Disable GUI components :early:
-#+begin_src emacs-lisp
-  (setq use-dialog-box nil)
-  (menu-bar-mode -1)
-  (tooltip-mode -1)
-  (when (fboundp 'tool-bar-mode)
-    (tool-bar-mode -1))
-  (when (fboundp 'scroll-bar-mode)
-    (scroll-bar-mode -1))
-  ;; 添加到.emacs或init.el
-  (push '(menu-bar-lines . 0)   default-frame-alist)
-  (push '(tool-bar-lines . 0)   default-frame-alist)
-  (push '(vertical-scroll-bars) default-frame-alist)
-  (push '(horizontal-scroll-bars) default-frame-alist)
-  (push '(undecorated-round . t) default-frame-alist)
-  (push '(left-fringe . 1) default-frame-alist)
-  (push '(right-fringe . 1) default-frame-alist)
-  (when (boundp 'pgtk-wait-for-event-timeout)
-    (setq pgtk-wait-for-event-timeout 0.001))
-
-
-  (when (boundp 'w32-get-true-file-attributes)
-    (setq w32-get-true-file-attributes nil    ; decrease file IO workload
-          w32-pipe-read-delay 0               ; faster IPC
-          w32-pipe-buffer-size (* 64 1024)))  ; read more at a time (was 4K)
+      ))
 #+end_src
 ** font
 #+begin_src emacs-lisp
@@ -447,6 +427,9 @@ load sequence.
         "Segoe UI Emoji" "FreeSerif" "Twitter Color Emoji")
       )
     "Fonts used for symbols")
+
+  (defvar kl/fonts-initialized nil
+    "Non-nil once `my/setup-fonts' has initialized graphic-frame fonts.")
 
   ;; 核心字体设置函数（优化版）
   (defun my/setup-fonts ()
@@ -503,6 +486,7 @@ load sequence.
       (set-fontset-font t 'cyrillic (font-spec :family "Noto Sans"))
 
       ;; 3. 设置特定字符集字体（按需延迟加载）
+      (setq kl/fonts-initialized t)
       (message "字体设置完成")))
 
 
@@ -511,12 +495,13 @@ load sequence.
   (defun my/schedule-font-setup ()
     "调度字体设置，避免启动时阻塞"
     (cond
-     ;; 守护进程模式：在新帧创建时设置字体
+     ;; 守护进程模式：在首个图形帧创建时初始化字体，后续帧复用 fontset
      ((daemonp)
       (add-hook 'after-make-frame-functions
                 (lambda (frame)
                   (with-selected-frame frame
-                    (my/setup-fonts)))))
+                    (unless kl/fonts-initialized
+                      (my/setup-fonts))))))
 
      ;; 图形界面模式：延迟设置字体
      ((display-graphic-p)
@@ -540,29 +525,13 @@ load sequence.
   (defun my/reload-fonts ()
     "手动重新加载所有字体"
     (interactive)
+    (setq kl/fonts-initialized nil)
     (my/setup-fonts)
     (message "字体已重新加载"))
   (my/schedule-font-setup)
   ;;(my/profile-font-setup)
-  (setup fonts
-    (:nixpkgs material-design-icons)
-    (:nixpkgs font-awesome)
-    (:nixpkgs twemoji-color-font)
-    (:nixpkgs noto-fonts-color-emoji )
-    ;;    (:nixpkgs symbola)
-    (:nixpkgs liberation_ttf)
-    (:nixpkgs overpass)
-    (:nixpkgs freefont_ttf)
-    (:nixpkgs cm_unicode)
-    (:nixpkgs hanazono)
-    (:nixpkgs lmodern)
-    (:nixpkgs lmmath)
-    (:nixpkgs noto-fonts)
-    (:nixpkgs noto-fonts-cjk-sans )
-    (:nixpkgs nerd-fonts.symbols-only)
-    (:nixpkgs nerd-fonts.hack)
-    )
 #+end_src
+字体包由 =modules/home-module.nix= 中的 =home.packages= 统一安装并通过 fontconfig 暴露给系统；=:nixpkgs= 仅保留 Emacs 包装脚本 =$PATH= 所需的命令行工具。
 ** nerd-icons
 #+begin_src emacs-lisp
   (setup nerd-icons
@@ -573,9 +542,8 @@ load sequence.
 #+begin_src emacs-lisp
   (setup dashboard
     (:package dashboard)
-    (:load-after nerd-icons)
     (:require dashboard)
-    (:option
+    (setopt
      ;;initial-buffer-choice 'dashboard-open
      dashboard-projects-backend 'projectile
      dashboard-center-content t
@@ -587,12 +555,10 @@ load sequence.
      dashboard-items '((recents   . 10)
                        (bookmarks . 5)
                        (projects  . 5)
-                       (agenda    . 5)
-                       (registers . 5) )
+                       (registers . 5))
      dashboard-item-shortcuts '((recents . "r")
                                 (bookmarks . "m")
                                 (projects . "j")
-                                (agenda . "a")
                                 (registers . "e"))
 
      dashboard-startupify-list '(dashboard-insert-banner
@@ -616,10 +582,9 @@ load sequence.
   (setup doom-modeline
     (:package doom-modeline)
     (:hook-into after-init-hook)
-    (:option doom-modeline-minor-modes t
-             doom-modeline-indent-info t
-             column-number-mode t)
-    )
+    (setopt doom-modeline-minor-modes t
+            doom-modeline-indent-info t)
+    (column-number-mode 1))
 #+end_src
 ** link-hint
 #+begin_src emacs-lisp
@@ -642,8 +607,8 @@ load sequence.
     (:hook-into prog-mode)
     (:hook-into org-mode)
     (:hook-into markdown-mode)
-    (:option display-line-numbers-width 2
-    	   display-line-numbers-type 'relative))
+    (setopt display-line-numbers-width 2
+            display-line-numbers-type 'relative))
 
 
   (setup hl-line
@@ -655,8 +620,8 @@ load sequence.
 #+begin_src emacs-lisp
   (setup ultra-scroll
     (:package ultra-scroll)
-    (:option scroll-conservatively 3 ; or whatever value you prefer, since v0.4
-             scroll-margin 0)        ; important: scroll-margin>0 not yet supported
+    (setopt scroll-conservatively 3 ; or whatever value you prefer, since v0.4
+            scroll-margin 0)        ; important: scroll-margin>0 not yet supported
     (:hook-into after-init)
     )
 #+end_src
@@ -676,28 +641,25 @@ load sequence.
   		))
 
   (setup prog-mode
-    (:option prettify-symbols-unprettify-at-point t))
+    (setopt prettify-symbols-unprettify-at-point t))
 #+end_src
 
 
 ** Window
 #+begin_src emacs-lisp
   (setup window-divider
-    (:option window-divider-default-bottom-width 1
-  	   window-divider-default-right-width 1
-             window-divider-default-places t)
-    (:hook-into after-make-frame-functions))
+    (setopt window-divider-default-bottom-width 1
+            window-divider-default-right-width 1
+            window-divider-default-places t)
+    (:hook-into after-init-hook))
 
   (setup switch-window
     (:package switch-window)
-    (:with-map kl-window-prefix-map
-      (:bind "o" switch-window)
-      (:bind "1" switch-window-then-maximize)
-      (:bind "2" switch-window-split-below)
-      (:bind "3" switch-window-split-right)
-      (:bind "4" switch-window-then-delete)
-      )
-    )
+    (keymap-set kl-window-prefix-map "o" #'switch-window)
+    (keymap-set kl-window-prefix-map "1" #'switch-window-then-maximize)
+    (keymap-set kl-window-prefix-map "2" #'switch-window-split-below)
+    (keymap-set kl-window-prefix-map "3" #'switch-window-split-right)
+    (keymap-set kl-window-prefix-map "4" #'switch-window-then-delete))
 #+end_src
 
 ** posframe
@@ -713,24 +675,20 @@ load sequence.
 ** cursor
 #+begin_src emacs-lisp
   (setup blink-cursor
-    (:option blink-cursor-mode t
-             cursor-type 'bar)
-
-    )
+    (blink-cursor-mode 1)
+    (setopt cursor-type 'bar))
 #+end_src
 ** query replace
 #+begin_src emacs-lisp
   (setup visual-replace
     (:package visual-replace)
-    (:when-loaded
-      (visual-replace-global-mode 1))
-    )
+    (:with-function visual-replace-global-mode
+      (:hook-into after-init-hook)))
 #+end_src
 ** save file
 #+begin_src emacs-lisp
-  (setq global-auto-revert-mode t ;; auto refresh files
-        global-auto-revert-non-file-buffers t
-        )
+  (setq global-auto-revert-non-file-buffers t)
+  (global-auto-revert-mode 1)
 
 
   (setup save-place
@@ -749,29 +707,23 @@ load sequence.
 ** Editor Config
 #+begin_src emacs-lisp
   (setup buffer
-    (:option buffer-file-coding-system 'utf-8
-             indicate-empty-lines t
-             )
-    )
+    (setq-default buffer-file-coding-system 'utf-8
+                  indicate-empty-lines t))
 
   (setup editorconfig
-    (:option fill-column 80))
+    (setopt fill-column 80))
 #+end_src
 
 ** tab-width
 #+begin_src emacs-lisp
   (setup tab-width
-    (:option tab-width 2)
-    (:with-mode (org-mode)
-      (:local-set tab-width 2))
-
+    (setopt tab-width 2)
     (:with-mode (emacs-lisp-mode)
       (:local-set tab-width 8))
     (:with-mode (makefile-mode zig-mode zig-ts-mode java-ts-mode kotlin-ts-mode)
       (:local-set tab-width 4))
     (:with-mode (js-mode typescript-mode sh-mode python-mode)
-      (:local-set tab-width 2))
-    )
+      (:local-set tab-width 2)))
 #+end_src
 ** Meow with treesitter
 
@@ -828,7 +780,7 @@ load sequence.
   (setup meow
     (:package meow)
     (:require meow)
-    (:option meow-use-clipboard t)
+    (setopt meow-use-clipboard t)
     (:when-loaded
       (setq meow-cheatsheet-layout meow-cheatsheet-layout-engrammer)
       (meow-motion-define-key
@@ -914,7 +866,7 @@ load sequence.
        '("Y" . meow-sync-grab)
        '("z" . meow-pop-selection)
        '("'" . repeat)
-       '("\\" . qutoed-insert)
+       '("\\" . quoted-insert)
        '("<escape>" . ignore)
        )
       (meow-global-mode 1)
@@ -922,9 +874,9 @@ load sequence.
     )
   (setup meow-tree-sitter
     (:package meow-tree-sitter)
-    (:when-loaded (meow-tree-sitter-register-defaults)
-  		)
-    )
+    (:load-after meow)
+    (:when-loaded
+      (meow-tree-sitter-register-defaults)))
 #+end_src
 ** Keybiding
 *** Which-key
@@ -932,35 +884,30 @@ load sequence.
   (setup which-key
     (:package which-key)
     (:hook-into after-init-hook)
-    (:option which-key-idle-delay 0.3)
-    )
+    (setopt which-key-idle-delay 0.3))
 
   (setup which-key-posframe
     (:package which-key-posframe)
-    (:hook-into which-key-mode)
-    )
+    (:hook-into which-key-mode))
 #+end_src
 ** Undo
 Increase undo limit.
 #+begin_src emacs-lisp
   (setup undo-fu
     (:package undo-fu)
-    (:option undo-limit 1000000
-             undo-strong-limit (* 2 undo-limit))
-    )
+    (setopt undo-limit 1000000
+            undo-strong-limit (* 2 undo-limit)))
 #+end_src
 
 ** Synatax & Checker
 #+begin_src emacs-lisp
-  (setup flycheck
-    (:package flycheck)
-    (:hook-into prog-mode text-mode)
-    )
+  (setup flymake
+    (:hook-into prog-mode))
 
   (setup flyover
     (:package flyover)
-    (:hook-into flycheck)
-    (:option
+    (:hook-into flymake-mode)
+    (setopt
      flyover-levels '(error warning info)  ; Show all levels
      ;; Use theme colors for error/warning/info faces
      flyover-use-theme-colors t
@@ -975,38 +922,30 @@ Increase undo limit.
 
      ;; "Percentage to lighten or darken the text when tinting is enabled."
      flyover-text-tint-percent 50
-     ;; Choose which checkers to use (flycheck, flymake, or both)
-     flyover-checkers '(flycheck)
+     ;; Use built-in flymake (integrated natively with eglot)
+     flyover-checkers '(flymake)
 
      ;; Enable debug messages
-     flyover-debug nil
-     )
-    )
+     flyover-debug nil))
 #+end_src
 ** Buffer
 #+begin_src emacs-lisp
   (setup buffer
-    (:option create-lockfiles nil
-             make-backup-files nil
-             confirm-nonexistent-file-or-buffer t
-             highlight-nonselected-windows nil
-             cursor-in-non-selected-windows nil)
-
-    )
+    (setopt create-lockfiles nil
+            make-backup-files nil
+            confirm-nonexistent-file-or-buffer t
+            highlight-nonselected-windows nil
+            cursor-in-non-selected-windows nil))
 #+end_src
 
 ** auto save
 #+begin_src emacs-lisp
   (setup auto-save-visited
     (:hook-into after-init-hook)
-    (:option auto-save-no-message t
-  	   save-abbrevs 'silently))
+    (setopt auto-save-no-message t
+            save-abbrevs 'silently))
 #+end_src
 
-** Ident
-#+begin_src emacs-lisp
-
-#+end_src
 ** Text segmentation
 #+begin_src emacs-lisp
   (setup emt
@@ -1025,14 +964,13 @@ Space-separated matching components matching in any order.
 #+begin_src emacs-lisp
   (setup orderless
     (:package orderless)
-    (:option
+    (setopt
      completion-styles '(orderless initials basic)
      orderless-matching-styles '(orderless-regexp
                                  orderless-initialism
                                  orderless-literal)
      completion-category-defaults nil
-     completion-category-overrides '((file (styles partial-completion)))
-     ))
+     completion-category-overrides '((file (styles partial-completion)))))
 #+end_src
 
 ** Buffer
@@ -1047,37 +985,32 @@ Completion Overlay Region Function.
     (:hook corfu-indexed-mode)
     (global-corfu-mode 1)
     ;; load features
-    (:option corfu-popupinfo-delay '(0.5 . 1.0)
-             corfu-auto t
-             corfu-atuo-refix 2
-             corfu-cycle t
-             corfu-preselect 'prompt
-             corfu-count 9
-             corfu-max-width 120
-             corfu-on-exact-match nil
-             corfu-quit-at-boundary     'separator
-             corfu-indexed-start 1
-             )
-    )
-
+    (setopt corfu-popupinfo-delay '(0.5 . 1.0)
+            corfu-auto t
+            corfu-auto-prefix 2
+            corfu-cycle t
+            corfu-preselect 'prompt
+            corfu-count 9
+            corfu-max-width 120
+            corfu-on-exact-match nil
+            corfu-quit-at-boundary 'separator
+            corfu-indexed-start 1))
 
   (dotimes (i 9)
-    (define-key corfu-mode-map
-                      (kbd (format "M-%s" i))
-                      (kbd (format "C-%s <tab>" i))))
+    (let ((n (1+ i)))
+      (define-key corfu-mode-map
+                  (kbd (format "M-%d" n))
+                  (kbd (format "C-%d <tab>" n)))))
   (setup emacs
-    (:option tab-always-indent 'complete
-    	   text-mode-ispell-word-completion nil
-    	   read-extended-command-predicate #'command-completion-default-include-p)
-    )
+    (setopt tab-always-indent 'complete
+            text-mode-ispell-word-completion nil
+            read-extended-command-predicate #'command-completion-default-include-p))
 
   (setup nerd-icons-corfu
     (:package nerd-icons-corfu)
     (:load-after nerd-icons corfu)
     (:when-loaded
-      (add-to-list 'corfu-margin-formatters #'nerd-icons-corfu-formatter)
-      )
-    )
+      (add-to-list 'corfu-margin-formatters #'nerd-icons-corfu-formatter)))
 
  #+end_src
 
@@ -1088,8 +1021,7 @@ Vertical interactive completion
   (setup vertico
     (:package vertico)
     (:hook-into after-init-hook)
-    (:option vertico-cycle t)
-    )
+    (setopt vertico-cycle t))
 
   (setup vertico-posframe
     (:package vertico-posframe)
@@ -1101,8 +1033,8 @@ Vertical interactive completion
 #+begin_src emacs-lisp
   (setup tempel
     (:package tempel)
-    (:load-after corfu)
-    (:option tempel-trigger-prefix "<")
+    (:autoload-this)
+    (setopt tempel-trigger-prefix "<")
     ;; Setup completion at point
     (defun tempel-setup-capf ()
       ;; Add the Tempel Capf to `completion-at-point-functions'.
@@ -1142,14 +1074,10 @@ Completion At Point Extensions.
 #+begin_src emacs-lisp
   (setup cape
     (:package cape)
-    (:when-loaded
-      (add-hook #'completion-at-point-functions #'cape-dabbrev)
-      (add-hook #'completion-at-point-functions #'cape-file)
-      (add-hook #'completion-at-point-functions #'cape-dict)
-      (add-hook #'completion-at-point-functions #'cape-elisp-block)
-
-      )
-    )
+    (add-hook 'completion-at-point-functions #'cape-dabbrev)
+    (add-hook 'completion-at-point-functions #'cape-file)
+    (add-hook 'completion-at-point-functions #'cape-dict)
+    (add-hook 'completion-at-point-functions #'cape-elisp-block))
  #+end_src
 
 *** consult
@@ -1157,35 +1085,27 @@ Completion At Point Extensions.
  #+begin_src emacs-lisp
    (setup consult
      (:package consult)
-     (:load-after vertico)
-     (:require consult)
-     (:option consult-preview-key "M-RET")
+     (:autoload-this)
+     (setopt consult-preview-key "M-RET")
      (:nixpkgs fd ripgrep)
-     (keymap-global-set "C-x b" 'consult-buffer)
-     (keymap-global-set "C-x 4 b" 'consult-buffer-other-window)
-     (keymap-global-set "C-x 5 b" 'consult-buffer-other-frame)
+     (keymap-global-set "C-x b" #'consult-buffer)
+     (keymap-global-set "C-x 4 b" #'consult-buffer-other-window)
+     (keymap-global-set "C-x 5 b" #'consult-buffer-other-frame)
 
-     (keymap-global-set "C-x r b" 'consult-bookmark)
-     (keymap-global-set "M-g g" 'consult-goto-line)
-     (keymap-global-set "M-g i" 'consult-imenu)
+     (keymap-global-set "C-x r b" #'consult-bookmark)
+     (keymap-global-set "M-g g" #'consult-goto-line)
+     (keymap-global-set "M-g i" #'consult-imenu)
 
-
-     (:with-map kl-search-prefix-map
-       (:bind "b" consult-line)
-       (:bind "B" consult-line-multi)
-       (:bind "p" consult-ripgrep)
-       (:bind "f" consult-fd)
-       (:bind "F" consult-recent-file)
-       )
-     )
-
+     (keymap-set kl-search-prefix-map "b" #'consult-line)
+     (keymap-set kl-search-prefix-map "B" #'consult-line-multi)
+     (keymap-set kl-search-prefix-map "p" #'consult-ripgrep)
+     (keymap-set kl-search-prefix-map "f" #'consult-fd)
+     (keymap-set kl-search-prefix-map "F" #'consult-recent-file))
 
    (setup consult-xref
-     (:load-after consult xref)
-     (:when-loaded
+     (with-eval-after-load 'xref
        (setq xref-show-xrefs-function #'consult-xref
-             xref-show-definitions-function #'consult-xref))
-     )
+             xref-show-definitions-function #'consult-xref)))
 
 
    (setup consult-dir
@@ -1242,7 +1162,7 @@ Completion At Point Extensions.
 *** dabbrev
 #+begin_src emacs-lisp
   (setup dabbrev
-    (:option
+    (setopt
      dabbrev-case-replace nil
      dabbrev-ignored-buffer-regexps '("\\.\\(?:pdf\\|jpe?g\\|png\\)\\'"))
     (:when-loaded
@@ -1250,9 +1170,7 @@ Completion At Point Extensions.
       (add-to-list 'dabbrev-ignored-buffer-modes 'authinfo-mode)
       (add-to-list 'dabbrev-ignored-buffer-modes 'doc-view-mode)
       (add-to-list 'dabbrev-ignored-buffer-modes 'pdf-view-mode)
-      (add-to-list 'dabbrev-ignored-buffer-modes 'tags-table-mode)
-      )
-    )
+      (add-to-list 'dabbrev-ignored-buffer-modes 'tags-table-mode)))
 #+end_src
 
 
@@ -1273,19 +1191,17 @@ Annotations for completion candidates.
 #+begin_src emacs-lisp
   (setup recentf
     (:hook-into after-init-hook)
-    (:option recentf-max-menu-items 1000
-             recentf-auto-cleanup 'never)
-    )
+    (setopt recentf-max-menu-items 1000
+            recentf-max-saved-items 500
+            recentf-auto-cleanup 'never))
 #+end_src
 ** Dired
 #+begin_src emacs-lisp
   (setup dired
-    (:option dired-recursive-copies 'always
-             dired-recursive-deletes 'top
-             dired-auto-revert-buffer t
-             dired-vc-rename-file t
-             )
-    )
+    (setopt dired-recursive-copies 'always
+            dired-recursive-deletes 'top
+            dired-auto-revert-buffer t
+            dired-vc-rename-file t))
 
   (setup dirvish
     (:load-after dired)
@@ -1313,23 +1229,14 @@ Annotations for completion candidates.
 ** bookmark
 #+begin_src emacs-lisp
   (setup bookmark
-    (:option bookmark-save-flag t
-             bookmark-sort-flag 'last-modified)
-
-    )
+    (setopt bookmark-save-flag t
+            bookmark-sort-flag 'last-modified))
 #+end_src
 ** Isearch
 #+begin_src emacs-lisp
   (setup isearch
-    (:option isearch-lazy-count t
-             isearch-allow-scroll t))
-#+end_src
-
-** Occur
-#+begin_src emacs-lisp
-(setup replace)
-
-(setup noccur)
+    (setopt isearch-lazy-count t
+            isearch-allow-scroll t))
 #+end_src
 
 ** helpful
@@ -1358,94 +1265,44 @@ Annotations for completion candidates.
 ** eldoc
 #+begin_src emacs-lisp
   (setup eldoc
-    (:option eldoc-documentation-strategy #'eldoc-documentation-compose
-             eldoc-echo-area-use-multiline-p t))
+    (setopt eldoc-documentation-strategy #'eldoc-documentation-compose
+            eldoc-echo-area-use-multiline-p t))
 #+end_src
 ** Project
 #+begin_src emacs-lisp
   (setup projectile
     (:package projectile)
-    (:with-map kl-project-prefix-map
-      (:bind "p" project-switch-project)
-      (:bind "d" project-find-dir)
-      (:bind "f" project-find-file)
-      )
-    (projectile-mode +1)
-    )
+    (keymap-set kl-project-prefix-map "p" #'projectile-switch-project)
+    (keymap-set kl-project-prefix-map "d" #'projectile-find-dir)
+    (keymap-set kl-project-prefix-map "f" #'projectile-find-file)
+    (projectile-mode +1))
 #+end_src
-**** easysession
+*** easysession
 #+begin_src emacs-lisp
   (setup easysession
     (:package easysession)
-    (:option
+    (setopt
      easysession-save-interval (* 10 60)  ; Save every 10 minutes
-
-     ;; Save the current session when using `easysession-switch-to'
      easysession-switch-to-save-session t
-
-     ;; Do not exclude the current session when switching sessions
      easysession-switch-to-exclude-current nil
-
-     ;; Display the active session name in the mode-line lighter.
      easysession-save-mode-lighter-show-session-name t
-
-     ;; Optionally, the session name can be shown in the modeline info area:
-     ;; (easysession-mode-line-misc-info t)
-     )
-    (:when-loaded
-        :config
-    ;; Key mappings
-    (global-set-key (kbd "C-c sl") #'easysession-switch-to) ; Load session
-    (global-set-key (kbd "C-c ss") #'easysession-save) ; Save session
-    (global-set-key (kbd "C-c sL") #'easysession-switch-to-and-restore-geometry)
-    (global-set-key (kbd "C-c sr") #'easysession-rename)
-    (global-set-key (kbd "C-c sR") #'easysession-reset)
-    (global-set-key (kbd "C-c su") #'easysession-unload)
-    (global-set-key (kbd "C-c sd") #'easysession-delete)
-
-    ;; non-nil: Make `easysession-setup' load the session automatically.
-    ;; (nil: session is not loaded automatically; the user can load it manually.)
-    (setq easysession-setup-load-session t)
-
-    ;; The `easysession-setup' function adds hooks:
-    ;; - To enable automatic session loading during `emacs-startup-hook', or
-    ;;   `server-after-make-frame-hook' when running in daemon mode.
-    ;; - To save the session at regular intervals, and when Emacs exits.
-    (easysession-setup))
-
+     easysession-setup-load-session t)
+    ;; Keep `C-c s' dedicated to `kl-search-prefix-map'; bind sessions under `C-c S'.
+    (keymap-global-set "C-c S l" #'easysession-switch-to)
+    (keymap-global-set "C-c S s" #'easysession-save)
+    (keymap-global-set "C-c S L" #'easysession-switch-to-and-restore-geometry)
+    (keymap-global-set "C-c S r" #'easysession-rename)
+    (keymap-global-set "C-c S R" #'easysession-reset)
+    (keymap-global-set "C-c S u" #'easysession-unload)
+    (keymap-global-set "C-c S d" #'easysession-delete)
+    (unless noninteractive
+      (easysession-setup))
     )
-#+end_src
-
-*** tabspaces
-#+begin_src emacs-lisp
-  (setup tabspaces
-    (:package tabspaces)
-    (:option
-     tabspaces-use-filtered-buffers-as-default t
-     tabspaces-default-tab "Default"
-     tabspaces-remove-to-default t
-     tabspaces-include-buffers '("*scratch*")
-     tabspaces-initialize-project-with-todo t
-     tabspaces-todo-file-name "project-todo.org"
-     ;; sessions
-     tabspaces-session t
-     tabspaces-session-auto-restore t
-     ;; additional options
-     tabspaces-fully-resolve-paths t  ; Resolve relative project paths to absolute
-     tabspaces-exclude-buffers '("*Messages*" "*Compile-Log*")  ; Additional buffers to exclude
-     tab-bar-new-tab-choice "*scratch*"
-     )
-  )
 #+end_src
 * Development
 :PROPERTIES:
 :header-args:emacs-lisp: :tangle init.el
 :END:
-
-** Compilation
-#+begin_src emacs-lisp
-  (setup compile)
-#+end_src
 
 ** Containers
 *** Docker
@@ -1458,17 +1315,12 @@ Annotations for completion candidates.
 Support for Docker related files.
 #+begin_src emacs-lisp
   (setup dockerfile-ts-mode
-    (:match-file "Dockerfie"))
+    (:match-file "Dockerfile" "Dockerfile.*" "*.dockerfile"))
 #+end_src
 
 *** Kubernetes
 #+begin_src emacs-lisp
 (setup kubed (:package kubed))
-#+end_src
-
-** Coverage
-#+begin_src emacs-lisp
-
 #+end_src
 
 ** Docs
@@ -1486,20 +1338,16 @@ Code folding with hideshow (hs-minor-mode).
     ;; Enable in every programming mode
     (:hook-into prog-mode)
     ;; Fold comments along with code, and auto-open folds during isearch
-    (:option hs-hide-comments-when-hiding-all t
-             hs-isearch-open t
-             hs-hide-initial-comment-block t)
-    ;; Extra bindings on the C-c z prefix (kl-code-prefix-map).
-    ;; hs-minor-mode lives in the `hideshow' library, so wrap in
-    ;; :with-feature so the bindings wait for the right feature.
-    (:with-feature hideshow
-      (:with-map kl-code-prefix-map
-        (:bind "t" hs-toggle-hiding)
-        (:bind "h" hs-hide-block)
-        (:bind "s" hs-show-block)
-        (:bind "l" hs-hide-level)
-        (:bind "H" hs-hide-all)
-        (:bind "S" hs-show-all)))
+    (setopt hs-hide-comments-when-hiding-all t
+            hs-isearch-open t
+            hs-hide-initial-comment-block t)
+    ;; Bind on the C-c z prefix (kl-code-prefix-map) immediately so autoload works.
+    (keymap-set kl-code-prefix-map "t" #'hs-toggle-hiding)
+    (keymap-set kl-code-prefix-map "h" #'hs-hide-block)
+    (keymap-set kl-code-prefix-map "s" #'hs-show-block)
+    (keymap-set kl-code-prefix-map "l" #'hs-hide-level)
+    (keymap-set kl-code-prefix-map "H" #'hs-hide-all)
+    (keymap-set kl-code-prefix-map "S" #'hs-show-all)
     ;; Show the number of hidden lines in the fold label
     (defun kl/hs-set-up-overlay (ov)
       (when (eq 'code (overlay-get ov 'hs))
@@ -1507,7 +1355,7 @@ Code folding with hideshow (hs-minor-mode).
                      (format "… %d lines"
                              (1+ (count-lines (overlay-start ov)
                                               (overlay-end ov)))))))
-    (:option hs-set-up-overlay 'kl/hs-set-up-overlay))
+    (setopt hs-set-up-overlay 'kl/hs-set-up-overlay))
 #+end_src
 
 ** Formatting
@@ -1517,34 +1365,19 @@ Code folding with hideshow (hs-minor-mode).
   (setup format-all
     (:package format-all)
     (:hook-into prog-mode)
-    (:with-map kl-code-prefix-map
-      (:bind "f" format-all-buffer))
-    )
+    (keymap-set kl-code-prefix-map "f" #'format-all-buffer))
 #+end_src
-
-** REPL
-
-*** repl-toggle
-#+begin_src emacs-lisp
-;;#(setup repl-toggle
-;;#       (:package repl-toggle)
-;;#  (:option rtog/goto-buffer-fun 'pop-to-buffer)
-;;#  (:option rtog/mode-repl-alist
-;;#        '((emacs-lisp-mode . ielm)
-;;#          (org-mode . ielm))))
-#+end_src
-
 
 ** Syntax checker
 Silence next/previous error, by default it produces a message every time.
 #+begin_src emacs-lisp
-(advice-add 'next-error :around #'quiet-function-advice)
-(advice-add 'previous-error :around #'quiet-function-advice)
-#+end_src
+  (defun kl/quiet-function-advice (orig &rest args)
+    "Run ORIG with ARGS while suppressing echo-area messages."
+    (let ((inhibit-message t))
+      (apply orig args)))
 
-*** flycheck
-#+begin_src emacs-lisp
-
+  (advice-add 'next-error :around #'kl/quiet-function-advice)
+  (advice-add 'previous-error :around #'kl/quiet-function-advice)
 #+end_src
 
 ** Version control
@@ -1556,7 +1389,7 @@ Silence next/previous error, by default it produces a message every time.
 *** diff
 #+begin_src emacs-lisp
 (setup diff
-  (:option diff-font-lock-prettify t))
+  (setopt diff-font-lock-prettify t))
 #+end_src
 
 *** diff-hl
@@ -1564,13 +1397,12 @@ Diff indicators in fringe
 #+begin_src emacs-lisp
   (setup diff-hl
     (:package diff-hl)
-    (:option diff-hl-update-async t
-  	   diff-hl-ask-before-revert-hunk nil)
+    (setopt diff-hl-update-async t
+            diff-hl-ask-before-revert-hunk nil)
+    (:with-function global-diff-hl-mode
+      (:hook-into after-init-hook))
     (:when-loaded
-      (global-diff-hl-mode 1)
-      (diff-hl-flydiff-mode 1)
-      )
-    )
+      (diff-hl-flydiff-mode 1)))
 #+end_src
 
 *** magit
@@ -1581,10 +1413,7 @@ Enhanced git related views and commands.
     (:nixpkgs git)
     (:autoload-this)
     (:package magit)
-    (:when-loaded
-      (keymap-global-set "C-x g" 'magit-status)
-      )
-    )
+    (keymap-global-set "C-x g" #'magit-status))
 
   (setup forge
     (:autoload-this)
@@ -1614,28 +1443,32 @@ Generic Language Server Protocol integration via ~eglot~.
     (:autoload-this)
     (:with-function eglot-ensure
       (:hook-into prog-mode))
-    (:option
+    (setopt
      eglot-autoshutdown t
-     eglot-code-action-indications nil
-     eglot-confirm-server-edits nil
-     eglot-sync-connect nil)
-    (:with-map kl-code-prefix-map
-      (:bind "R" eglot-rename)
-      (:bind "d" eglot-find-typeDefinition)
-      (:bind "r" xref-find-references)
-      (:bind "j" xref-find-declaration)
-      (:bind "i" eglot-find-implementation)
-      )
-    )
+     eglot-sync-connect nil
+     eglot-connect-timeout 15
+     eglot-events-buffer-config (if init-file-debug
+                                    '(:size 200000 :format full)
+                                  '(:size 0 :format short)))
+    (:when-loaded
+      (if (boundp 'refactor-indications)
+          (setopt refactor-indications nil)
+        (setopt eglot-code-action-indications nil))
+      (if (boundp 'refactor-confirmation)
+          (setopt refactor-confirmation nil)
+        (setopt eglot-confirm-server-edits nil)))
+    (keymap-set kl-code-prefix-map "R" #'eglot-rename)
+    (keymap-set kl-code-prefix-map "d" #'eglot-find-typeDefinition)
+    (keymap-set kl-code-prefix-map "r" #'xref-find-references)
+    (keymap-set kl-code-prefix-map "j" #'xref-find-declaration)
+    (keymap-set kl-code-prefix-map "i" #'eglot-find-implementation))
 
   (setup eglot-x
     (:autoload-this)
     (:package eglot-x)
     (:load-after eglot)
     (:when-loaded
-      (add-hook #'eglot-mode-hook #'eglot-x-setup)
-      )
-    )
+      (add-hook 'eglot-mode-hook #'eglot-x-setup)))
 
   (setup consult-eglot
     (:autoload-this)
@@ -1654,14 +1487,14 @@ Generic Language Server Protocol integration via ~eglot~.
   (setup dape
     (:autoload-this)
     (:package dape)
-    (:option
+    (setopt
      dape-buffer-window-arrangement 'right
      dape-inlay-hints t)
     (:when-loaded
-      (add-hook after-init-hook 'daep-breakpoint-load)
-      (add-hook kill-emasc-hook 'dape-breakpoint-save)
-      (add-hook dape-compile-hook  'kill-buffer)
-      ))
+      (unless noninteractive
+        (dape-breakpoint-load))
+      (add-hook 'kill-emacs-hook #'dape-breakpoint-save)
+      (add-hook 'dape-compile-hook #'kill-buffer)))
 #+end_src
 
 * Writing
@@ -1674,22 +1507,19 @@ Generic Language Server Protocol integration via ~eglot~.
   (setup org
     (:autoload-this)
     ;;(:package org)
-    (:option org-directory "~/org")
-    )
+    (setopt org-directory "~/org"))
 
   (setup org-agenda
     (:autoload-this)
     (:load-after org)
     (:when-loaded
-      (:option
+      (setopt
        ;; 时间前导0
        org-agenda-time-leading-zero t
        ;; 默认显示区间
        org-agenda-span 6
        ;; agenda view 默认从周一开始显示
-       org-agenda-start-on-weekday 1)
-      )
-    )
+       org-agenda-start-on-weekday 1)))
 
   (setup org-mac-link
     (:autoload-this)
@@ -1701,10 +1531,11 @@ Generic Language Server Protocol integration via ~eglot~.
     (:package org-download)
     (:load-after org)
     (:autoload-this)
-    (:option org-download-method 'directory
-      	   org-download-image-dir "~/Library/Mobile Documents/com~apple~CloudDocs/Documents/org-attach"
-      	   org-download-heading-lvl 'nil)
-    )
+    (setopt org-download-method 'directory
+            org-download-image-dir (if IS-MAC
+                                       "~/Library/Mobile Documents/com~apple~CloudDocs/Documents/org-attach"
+                                     (expand-file-name "attach" org-directory))
+            org-download-heading-lvl nil))
 
   (setup org-modern
     (:autoload-this)
@@ -1712,7 +1543,7 @@ Generic Language Server Protocol integration via ~eglot~.
     (:load-after org)
     (:hook-into org-mode)
     (:when-loaded (add-hook 'org-agenda-finalize-hook #'org-modern-agenda))
-    (:option
+    (setopt
      ;; Edit settings
      org-auto-align-tags nil
      org-tags-column 0
@@ -1724,8 +1555,7 @@ Generic Language Server Protocol integration via ~eglot~.
      org-hide-emphasis-markers t
      org-pretty-entities t
      org-agenda-tags-column 0
-     org-ellipsis "…")
-    )
+     org-ellipsis "…"))
 
   (setup org-modern-indent
     (:autoload-this)
@@ -1742,7 +1572,8 @@ Generic Language Server Protocol integration via ~eglot~.
 ** org-latex
 #+begin_src emacs-lisp
   (setup org-latex-preview
-    (:hook org-mode)
+    (:only-if (fboundp 'org-latex-preview-mode))
+    (:hook-into org-mode)
     (:when-loaded
       ;; Increase preview width
       (plist-put org-latex-preview-appearance-options
@@ -1776,14 +1607,11 @@ Generic Language Server Protocol integration via ~eglot~.
     (:package org-roam)
     (:load-after org)
     (:autoload-this)
-    (:option org-roam-directory (file-truename org-directory))
+    (setopt org-roam-directory (file-truename org-directory))
     (:when-loaded
       (setq org-id-link-to-org-use-id t)
       (setq org-roam-completion-everywhere t))
-    (:with-map kl-notes-prefix-map
-      (:bind "f" 'org-roam-node-find)
-      )
-    )
+    (keymap-set kl-notes-prefix-map "f" #'org-roam-node-find))
 
   (setup org-roam-ui
     (:autoload-this)
@@ -1802,7 +1630,7 @@ Generic Language Server Protocol integration via ~eglot~.
     (:package org-roam-timestamps)
     (:load-after org-roam)
     (:hook-into org-roam-mode-hook)
-    (:option org-roam-timestamps-parent-file t))
+    (setopt org-roam-timestamps-parent-file t))
 
 
 
@@ -1815,38 +1643,45 @@ Generic Language Server Protocol integration via ~eglot~.
     (:autoload-this)
     (:load-after org-roam consult)
     (:package consult-org-roam)
-    (:option
+    ;; Upstream `consult-org-roam' declares `:type 'key' while defaulting to
+    ;; `?n' and expecting a character integer; use `setq' to avoid a `setopt'
+    ;; type-mismatch warning.
+    (setq consult-org-roam-buffer-narrow-key ?r)
+    (setopt
      ;; Use `ripgrep' for searching with `consult-org-roam-search'
      consult-org-roam-grep-func #'consult-ripgrep
-     ;; Configure a custom narrow key for `consult-buffer'
-     consult-org-roam-buffer-narrow-key ?r
      ;; Display org-roam buffers right after non-org-roam buffers
      ;; in consult-buffer (and not down at the bottom)
-     consult-org-roam-buffer-after-buffers t
-     )
-    )
+     consult-org-roam-buffer-after-buffers t))
 
 
   (setup org-super-agenda
     (:package org-super-agenda)
     (:autoload-this)
     (:when-loaded
-      org-super-agenda-mode)
-    )
+      (org-super-agenda-mode 1)))
 
   (defun bmg/vulpea-project-p ()
     "Return non-nil if current buffer has any todo entry.
-  TODO entries marked as done are ignored, meaning the this
+  TODO entries marked as done are ignored, meaning that this
   function returns nil if current buffer contains only completed
   tasks."
-    (seq-find                                 ; (3)
-     (lambda (type)
-       (eq type 'todo))
-     (org-element-map                         ; (2)
-         (org-element-parse-buffer 'headline) ; (1)
-         'headline
-       (lambda (h)
-         (org-element-property :todo-type h)))))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char (point-min))
+        (let ((found nil))
+          (when (bound-and-true-p org-not-done-heading-regexp)
+            (while (and (not found)
+                        (re-search-forward org-not-done-heading-regexp nil t))
+              ;; Check at heading start (`match-beginning 0'), because
+              ;; `org-in-block-p' treats `* ...' to the left of point as an
+              ;; enclosing outline heading boundary.
+              (unless (save-excursion
+                        (goto-char (match-beginning 0))
+                        (org-in-block-p '("src" "example" "export" "comment" "verse")))
+                (setq found t))))
+          found))))
 
   (defun bmg/vulpea-project-update-tag ()
     "Update PROJECT tag in the current buffer."
@@ -1876,7 +1711,7 @@ Generic Language Server Protocol integration via ~eglot~.
           (file-name-directory buffer-file-name))))
 
   (defun bmg/vulpea-project-files ()
-    "Return a list of note files containing \='project\=' tag." ;
+    "Return a list of note files containing the \"org-roam-agenda\" tag."
     (seq-uniq
      (seq-map
       #'car
@@ -1885,7 +1720,7 @@ Generic Language Server Protocol integration via ~eglot~.
                 :from tags
                 :left-join nodes
                 :on (= tags:node-id nodes:id)
-                :where (like tag (quote "%\"org-roam-agenda\"%"))]))))
+                :where (= tag "org-roam-agenda")]))))
 
   (defun bmg/vulpea-agenda-files-update (&rest _)
     "Update the value of `org-agenda-files'."
@@ -1931,11 +1766,8 @@ Generic Language Server Protocol integration via ~eglot~.
     (:autoload-this)
     (:load-after org-roam org-agenda)
     (:when-loaded
-      (add-hook 'find-file-hook #'bmg/vulpea-project-update-tag)
       (add-hook 'before-save-hook #'bmg/vulpea-project-update-tag)
-      (advice-add 'org-agenda :before #'bmg/vulpea-agenda-files-update)
-      )
-    )
+      (advice-add 'org-agenda :before #'bmg/vulpea-agenda-files-update)))
 #+end_src
 ** Obsidian :ARCHIVE:
 Emacs 端读写 [[https://obsidian.md/][Obsidian]] vault：笔记在磁盘上仍是普通 Markdown，同步、
@@ -1962,12 +1794,12 @@ obsidian.el 只读本地文件，不需要装 Obsidian 客户端。
     (:package obsidian)
     ;; `global-obsidian-mode' 要在打开 vault 文件之前就位，所以直接 require。
     (:require obsidian)
-    (:option obsidian-directory (expand-file-name kl/obsidian-vault-directory)
-             ;; Obsidian 的 newFileFolderPath 也是 wiki/，capture 的新笔记放这里
-             obsidian-inbox-directory "wiki"
-             ;; raw_sources/ 是抓下来的原始材料，不参与链接/标签/反链索引
-             obsidian-excluded-directories
-             (list (expand-file-name "raw_sources" kl/obsidian-vault-directory)))
+    (setopt obsidian-directory (expand-file-name kl/obsidian-vault-directory)
+            ;; Obsidian 的 newFileFolderPath 也是 wiki/，capture 的新笔记放这里
+            obsidian-inbox-directory "wiki"
+            ;; raw_sources/ 是抓下来的原始材料，不参与链接/标签/反链索引
+            obsidian-excluded-directories
+            (list (expand-file-name "raw_sources" kl/obsidian-vault-directory)))
     (:when-loaded
       ;; 顺序有意义：先让 `global-obsidian-mode' 注册自己的
       ;; `after-change-major-mode-hook'，再把 vault 文件切成 markdown-mode。
@@ -2026,25 +1858,24 @@ single line, leaving headings, lists, tables and source blocks alone.
   (setup chai
     (:package chai)
     (:load-after org)
-    (:require chai chai-library chai-library-table)
     (:nixpkgs pandoc chai-python)
-    (:option chai-library-directory (expand-file-name "library/" kl/chai-directory)
-             chai-library-import-inbox (expand-file-name "inbox/" kl/chai-directory)
-             chai-library-import-archive (expand-file-name "archive/" kl/chai-directory)
-             chai-export-preview-directory (expand-file-name "exports/" kl/chai-directory)
-             chai-library-python-executable "python3")
+    (setopt chai-library-directory (expand-file-name "library/" kl/chai-directory)
+            chai-library-import-inbox (expand-file-name "inbox/" kl/chai-directory)
+            chai-library-import-archive (expand-file-name "archive/" kl/chai-directory)
+            chai-export-preview-directory (expand-file-name "exports/" kl/chai-directory)
+            chai-library-python-executable "python3")
     (:after chai-index
-            (:option chai-index-file (expand-file-name "index.db" kl/chai-directory)))
+            (setopt chai-index-file (expand-file-name "index.db" kl/chai-directory)))
     (:when-loaded
+      (require 'chai-library)
+      (require 'chai-library-table)
       ;; Chai creates the library directories on demand; this makes sure the
       ;; base directory for the side-car index exists before the first search.
       (make-directory kl/chai-directory t))
-    (:with-map kl-notes-prefix-map
-      (:bind "l" 'chai-library-open)
-      (:bind "b" 'chai-library-open-book)
-      (:bind "i" 'chai-library-import)
-      (:bind "u" 'kl/chai-unfill-imported))
-    )
+    (keymap-set kl-notes-prefix-map "l" #'chai-library-open)
+    (keymap-set kl-notes-prefix-map "b" #'chai-library-open-book)
+    (keymap-set kl-notes-prefix-map "i" #'chai-library-import)
+    (keymap-set kl-notes-prefix-map "u" #'kl/chai-unfill-imported))
 #+end_src
 ** org-wiki
 Org 原生的「LLM wiki」读层（[[https://github.com/klchen0112/org-wiki/tree/feat/qmd-search][org-wiki / qmd 分支]]）：把 org-roam 语料里带
@@ -2104,43 +1935,61 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
   (defconst kl/org-wiki-memory-workspaces
     '(("org-wiki" . "~/open/org-wiki")))
 
-  (require 'org-wiki-memory)
-  (setq org-wiki-root kl/org-wiki-directory)
-  (dolist (workspace kl/org-wiki-memory-workspaces)
-    (let ((directory (expand-file-name (cdr workspace))))
-      (when (and (not (file-remote-p directory))
-                 (file-directory-p directory))
-        (org-wiki-memory-enable (car workspace) directory))))
+  (defun kl/org-wiki-memory-register-workspaces ()
+    "Register existing local `org-wiki-memory' MCP workspaces."
+    (require 'org-wiki-memory)
+    (setq org-wiki-root kl/org-wiki-directory)
+    (dolist (workspace kl/org-wiki-memory-workspaces)
+      (let ((directory (expand-file-name (cdr workspace))))
+        (when (and (not (file-remote-p directory))
+                   (file-directory-p directory))
+          (condition-case err
+              (org-wiki-memory-enable (car workspace) directory)
+            (error
+             (display-warning
+              'org-wiki-memory
+              (format "Failed to enable workspace %s (%s): %s"
+                      (car workspace) directory (error-message-string err))
+              :warning)))))))
+
+  (unless noninteractive
+    (add-hook 'after-init-hook
+              (lambda ()
+                (run-with-idle-timer 1 nil #'kl/org-wiki-memory-register-workspaces))))
 
   (setup org-wiki
     (:package org-wiki)
     (:load-after org-roam)
-    (:require org-wiki org-wiki-commands org-wiki-health org-wiki-qmd org-wiki-digest)
-    (:option org-wiki-search-backend 'auto
-             org-wiki-qmd-enabled t
-             org-wiki-qmd-program (expand-file-name "~/.npm-global/bin/qmd")
-             org-wiki-qmd-collection "wiki"
-             org-wiki-qmd-search-mode 'search
-             org-wiki-qmd-cache-directory
-             (expand-file-name "org-wiki/qmd/"
-                               (or (getenv "XDG_CACHE_HOME") "~/.cache/"))
-             org-wiki-digest-agent-config-function #'agent-shell-pi-make-agent-config
-             org-wiki-digest-interval (* 24 3600)
-             org-wiki-digest-related-limit 5)
+    (setopt org-wiki-root kl/org-wiki-directory
+            org-wiki-search-backend 'auto
+            org-wiki-qmd-enabled t
+            org-wiki-qmd-program (or (executable-find "qmd")
+                                     (expand-file-name "~/.npm-global/bin/qmd"))
+            org-wiki-qmd-collection "wiki"
+            org-wiki-qmd-search-mode 'search
+            org-wiki-qmd-cache-directory
+            (expand-file-name "org-wiki/qmd/"
+                              (or (getenv "XDG_CACHE_HOME") "~/.cache/"))
+            org-wiki-digest-agent-config-function #'agent-shell-pi-make-agent-config
+            org-wiki-digest-interval (* 24 3600)
+            org-wiki-digest-related-limit 5)
     (:when-loaded
+      (require 'org-wiki-commands)
+      (require 'org-wiki-health)
+      (require 'org-wiki-qmd)
+      (require 'org-wiki-digest)
       ;; 目录不存在时先建好：候选发现和 org-roam 索引都按它找文件。
       (make-directory kl/org-wiki-directory t)
-      (org-wiki-digest-mode 1))
-    (:with-map kl-notes-prefix-map
-      ;; 前缀键图：s 搜索 / f 按标题挑 / b 反链 / m 属性 / h 体检 / r 刷新总览
-      (:bind "w" 'org-wiki-command-map))
-    (:with-map org-wiki-command-map
+      (unless noninteractive
+        (org-wiki-digest-mode 1)))
+    ;; 前缀键图：s 搜索 / f 按标题挑 / b 反链 / m 属性 / h 体检 / r 刷新总览
+    (define-key kl-notes-prefix-map (kbd "w") 'org-wiki-command-map)
+    (:after org-wiki-commands
       ;; qmd 的维护由用户显式触发。
-      (:bind "S" 'org-wiki-qmd-setup)
-      (:bind "u" 'org-wiki-qmd-sync)
-      (:bind "d" 'org-wiki-qmd-status)
-      (:bind "r" 'org-wiki-digest-refresh))
-    )
+      (keymap-set org-wiki-command-map "S" #'org-wiki-qmd-setup)
+      (keymap-set org-wiki-command-map "u" #'org-wiki-qmd-sync)
+      (keymap-set org-wiki-command-map "d" #'org-wiki-qmd-status)
+      (keymap-set org-wiki-command-map "r" #'org-wiki-digest-refresh)))
 #+end_src
 ** citar
 #+begin_src emacs-lisp
@@ -2149,7 +1998,7 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
     (:also-load cl-lib)
     (:with-function citar-capf-setup
       (:hook-into org-mode)
-      (:hook-into LaTex-moed))
+      (:hook-into LaTeX-mode))
     (:when-loaded
       (defvar citar-indicator-notes-icons
         (citar-indicator-create
@@ -2185,9 +2034,9 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
             (list citar-indicator-files-icons
                   citar-indicator-notes-icons
                   citar-indicator-links-icons)))
-    (:option
-     citar-bibliography kl/bib
-     citar-notes-paths '(kl/bib-notes)
+    (setopt
+     citar-bibliography (list kl/bib)
+     citar-notes-paths (list kl/bib-notes)
 
      org-cite-insert-processor 'citar
      org-cite-follow-processor 'citar
@@ -2216,48 +2065,30 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
   :NOTER_PAGE:
   :NOANKI: t
   :END:")
-       )
-     )
-    )
-
-;;  (setup citar-embark
-  ;;  (:load-after embark citar)
-   ;; (:when-loaded (citar-embark-mode)))
-
+       )))
 
   (setup citar-org-roam
     (:package citar-org-roam)
     (:load-after org-roam citar)
-    (:when-loaded citar-org-roam-mode)
-    )
+    (:when-loaded
+      (citar-org-roam-mode 1)))
 #+end_src
 ** Input Method
 #+begin_src emacs-lisp
-  ;;(setup rime
-  ;;    (:package rime)
-  ;;    (:option default-input-method "rime"))
-
   (setup sis
     (:package sis)
-    (:option
-     ;; enable the /cursor color/ mode
-     ;;	   sis-global-cursor-color-mode t
-     ;;	   ;; enable the /respect/ mode
-     ;;	   sis-global-respect-mode t
-     ;;	   ;; enable the /context/ mode for all buffers
-     ;;	   sis-global-context-mode t
-     ;;	   ;; enable the /inline english/ mode for all buffers
-     sis-global-inline-mode t)
+    (unless noninteractive
+      (:with-function sis-global-inline-mode
+        (:hook-into after-init-hook)))
     (:when-loaded
-      (setq sis-ism-lazyman-config
-       (cond
-        (IS-MAC '("com.apple.keylayout.UnicodeHexInput" "im.rime.inputmethod.Squirrel.Rime"))
-        (IS-LINUX '("1" "2" 'fcitx5))
-        (t '())
-        )
-       )
-      (add-hook #'meow-insert-exit-hook #'sis-set-english))
-    )
+      (cond
+       (IS-MAC
+        (sis-ism-lazyman-config
+         "com.apple.keylayout.UnicodeHexInput"
+         "im.rime.inputmethod.Squirrel.Rime"))
+       (IS-LINUX
+        (sis-ism-lazyman-config "1" "2" 'fcitx5)))
+      (add-hook 'meow-insert-exit-hook #'sis-set-english)))
 #+end_src
 * Major modes
 :PROPERTIES:
@@ -2269,9 +2100,6 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
   (setup auto-mode
     (setq auto-mode-case-fold nil)
      )
-#+end_src
-** bash
-#+begin_src emacs-lisp
 #+end_src
 ** cc-mode
 #+begin_src emacs-lisp
@@ -2289,29 +2117,22 @@ wiki 使用，临时 Emacs 启动也能复用；更换知识库时请使用另�
     (:package cuda-mode))
 
   (setup c-or-c++-mode
-    (:match-file ".h")
-
-  )
+    (:match-file "*.h"))
 #+end_src
 ** emacs-lisp
 #+begin_src emacs-lisp
   (setup elisp-mode
-    (:hook flycheck-mode outline-minor-mode indent-bars-mode)
-    (:option elisp-fontify-semantically t)
-    )
+    (:with-mode emacs-lisp-mode
+      (:hook flymake-mode outline-minor-mode indent-bars-mode))
+    (setopt elisp-fontify-semantically t))
 #+end_src
 
 
-** outline
-Display outlines in text like files or use it in conjunction with other major modes via ~outline-minor-mode~.
-#+begin_src emacs-lisp
-  (setup outline)
-#+end_src
 ** cobol
 #+begin_src emacs-lisp
   (setup cobol-mode
     (:package cobol-mode)
-    (:match-file "\\.\\(cob\\|cbl\\|cpy\\)\\'"))
+    (:match-file "*.cob" "*.cbl" "*.cpy"))
 #+end_src
 
 ** csv
@@ -2319,16 +2140,15 @@ Display outlines in text like files or use it in conjunction with other major mo
   (setup csv-mode
     (:autoload-this)
     (:package csv-mode)
-    (:match-file "\\.[Cc][Ss][Vv]\\'")
-    (:with-mode tsv-mode (:match-file "\\.tsv\\'"))
-    (:option csv-separators '("," "\t" ";")))
+    (:match-file "*.csv" "*.CSV")
+    (:with-mode tsv-mode (:match-file "*.tsv"))
+    (setopt csv-separators '("," "\t" ";")))
 #+end_src
 ** java
 #+begin_src emacs-lisp
   (setup java-ts
     (:autoload-this)
-    (:match-file "\\.java\\'")
-    )
+    (:match-file "*.java"))
 
   (setup eglot-java
     (:autoload-this)
@@ -2355,21 +2175,17 @@ Display outlines in text like files or use it in conjunction with other major mo
 **** gradle-mode
 #+begin_src emacs-lisp
   (setup gradle-mode
-    (:match-file "\\.gradle\\'")
+    (:match-file "*.gradle")
     (:package gradle-mode)
     (:hook-into java-base-mode-hook kotlin-mode-hook)
-    (:option gradle-executable-path "gradle"))
+    (setopt gradle-executable-path "gradle"))
 #+end_src
 
 ** javascript
 #+begin_src emacs-lisp
   (setup js-ts
     (:autoload-this)
-
-    (:match-file "\\.[mc]?js\\'")
-    (:match-file "\\.es6\\'" )
-    (:match-file "\\.pac\\'" )
-    )
+    (:match-file "*.js" "*.mjs" "*.cjs" "*.es6" "*.pac"))
 
   (setup typescript-ts
     (:autoload-this)
@@ -2402,15 +2218,7 @@ Display outlines in text like files or use it in conjunction with other major mo
 #+begin_src emacs-lisp
   (setup json-ts
     (:autoload-this)
-
-    (:match-file "\\(?:\\(?:\\.json\\|\\.jsonld\\|\\.babelrc\\|\\.bowerrc\\|composer\\.lock\\)\\'\\)")
-    )
-#+end_src
-
-*** Packages
-**** json-navigator
-#+begin_src emacs-lisp
-(setup json-navigator)
+    (:match-file "*.json" "*.jsonld" ".babelrc" ".bowerrc" "composer.lock"))
 #+end_src
 
 ** kotlin
@@ -2423,8 +2231,7 @@ Display outlines in text like files or use it in conjunction with other major mo
 #+begin_src emacs-lisp
   (setup lua-ts-mode
     (:nixpkgs lua-language-server)
-    (:match-file "\\.lua\\'")
-  )
+    (:match-file "*.lua"))
 #+end_src
 
 ** markdown
@@ -2433,13 +2240,12 @@ Display outlines in text like files or use it in conjunction with other major mo
     (:package markdown-mode)
     ;; NB: `:match-file' takes wildcard patterns, not regexps.
     (:match-file "*.md" "*.markdown")
-    (:option markdown-enable-wiki-links t)
-    (:option markdown-fontify-code-blocks-natively t)
-    (:option markdown-header-scaling t)
-    (:option markdown-hide-markup t)
-    (:option markdown-italic-underscore t)
-    (:option markdown-make-gfm-checkboxes-buttons t)
-    )
+    (setopt markdown-enable-wiki-links t
+            markdown-fontify-code-blocks-natively t
+            markdown-header-scaling t
+            markdown-hide-markup t
+            markdown-italic-underscore t
+            markdown-make-gfm-checkboxes-buttons t))
 
   ;; Emacs 31+ ships a tree-sitter based `markdown-ts-mode'.  Remap
   ;; `markdown-mode' so *.md files use it (the remap wins regardless of which
@@ -2461,8 +2267,7 @@ Display outlines in text like files or use it in conjunction with other major mo
     (:package markdown-ts-appear)
     (:only-if (fboundp 'markdown-ts-mode))
     (:hook-into markdown-ts-mode)
-    (:option markdown-ts-appear-enable-math-preview nil)
-    )
+    (setopt markdown-ts-appear-enable-math-preview nil))
 #+end_src
 
 *** Packages
@@ -2479,8 +2284,7 @@ Generate Table of Contents.
   (setup nix-ts-mode
     (:package nix-ts-mode)
     (:nixpkgs "nixfmt")
-    (:with-mode nix-ts-mode (:match-file "\\.nix\\'"))
-    )
+    (:with-mode nix-ts-mode (:match-file "*.nix")))
   (setup nix-mode
     (:package nix-mode))
 #+end_src
@@ -2490,17 +2294,19 @@ Generate Table of Contents.
 #+begin_src emacs-lisp
 (setup nushell-ts-mode
        (:package nushell-ts-mode)
-       (:match-file "\\.nu\\'"))
+       (:match-file "*.nu"))
 #+end_src
 ** go
 #+begin_src emacs-lisp
   (setup go-ts
     (:package go-mode)
-    (:match-file "/go\\.mod\\'" ))
+    (:match-file "*.go"))
 
+  (setup go-mod-ts
+    (:match-file "go.mod"))
 
   (setup go-work-ts
-    (:match-file "/go\\.work\\'"))
+    (:match-file "go.work"))
 
   (setup gorepl
     (:package gorepl-mode)
@@ -2520,9 +2326,8 @@ Generate Table of Contents.
   (setup python
      (:org-babel-language t))
   (setup python-ts-mode
-    (:with-mode python-ts-mode  (:match-file "\\.py\\'"))
-    (:hook indent-bars-mode)
-   )
+    (:with-mode python-ts-mode (:match-file "*.py"))
+    (:hook indent-bars-mode))
 
   (setup pet
     (:package pet)
@@ -2536,17 +2341,11 @@ Generate Table of Contents.
     )
 #+end_src
 
-** ruby
 ** rust
 #+begin_src emacs-lisp
   (setup rust-ts-mode
-    (:match-file "\\.rs\\'")
-    (:org-src-lang "rust")
-    )
-
-
-  ;;  (setup rustic
-  ;;    (:package rustic))
+    (:match-file "*.rs")
+    (:org-src-lang "rust"))
 #+end_src
 
 ** scala
@@ -2560,19 +2359,15 @@ Generate Table of Contents.
 ** sh
 #+begin_src emacs-lisp
   (setup sh-script
-    (:option
+    (setopt
      ;; Use regular indentation for line-continuation
-     sh-indent-after-continuation 'always)
-    )
-
+     sh-indent-after-continuation 'always))
 #+end_src
 
-*** Packages
 ** sql
 #+begin_src emacs-lisp
   (setup sql
-    (:option sql-mysql-options '("--protocol=tcp" "--prompt=" "--disable-pager")))
-
+    (setopt sql-mysql-options '("--protocol=tcp" "--prompt=" "--disable-pager")))
 #+end_src
 
 ** terraform
@@ -2593,8 +2388,7 @@ Generate Table of Contents.
 #+begin_src emacs-lisp
   (setup toml-ts-mode
     (:org-src-lang "toml")
-    (:match-file "\\.toml\\'")
-    )
+    (:match-file "*.toml"))
 #+end_src
 ** pele
 #+begin_src emacs-lisp
@@ -2630,13 +2424,11 @@ Generate Table of Contents.
 #+begin_src emacs-lisp
   (setup indent-bars
     (:package indent-bars)
-    (:option indent-tabs-mode nil
-  	   indent-bars-width-frac 0.2
-  	   indent-bars-no-descend-lists t ; no extra bars in continued func arg lists
-  	   indent-bars-treesit-support t
-  	   indent-bars-treesit-ignore-blank-lines-types '("module")
-  	   )
-    )
+    (setq-default indent-tabs-mode nil)
+    (setopt indent-bars-width-frac 0.2
+            indent-bars-no-descend-lists t ; no extra bars in continued func arg lists
+            indent-bars-treesit-support t
+            indent-bars-treesit-ignore-blank-lines-types '("module")))
 #+end_src
 
 
@@ -2645,7 +2437,7 @@ Generate Table of Contents.
 #+begin_src emacs-lisp
   (setup eat
     (:package eat)
-    (:option eat-shell "nu"))
+    (setopt eat-shell "nu"))
 #+end_src
 
 
@@ -2661,27 +2453,23 @@ Generate Table of Contents.
 
   (setup nix3
     (:package nix3)
-    (:option nix3-flake-remote-wait 20
-          nix3-registry-list-completion-options (list :add-to-registry t
-                                                      :require-match nil)))
+    (setopt nix3-flake-remote-wait 20
+            nix3-registry-list-completion-options (list :add-to-registry t
+                                                        :require-match nil)))
 #+end_src
 
-** reader :ARCHIVE:
-#+begin_src emacs-lisp
-  (setup reader
-    (:package reader)
-    )
-#+end_src
 ** pdf :note:
 #+begin_src emacs-lisp
   (setup pdf-tools
     (:package pdf-tools)
     (:with-mode pdf-view-mode
-      (:match-file ".pdf"))
-    )
+      (:match-file "*.pdf")))
 #+end_src
 
 * Apps
+:PROPERTIES:
+:header-args:emacs-lisp: :tangle init.el
+:END:
 ** gptel
 LLM 客户端。API key 不写进配置：`gptel-api-key' 保持默认的
 `gptel-api-key-from-auth-source'，它按当前 backend 的 host 去
@@ -2710,8 +2498,7 @@ LLM 客户端。API key 不写进配置：`gptel-api-key' 保持默认的
   (setup telega
     (:package telega)
     (:nixpkgs qrencode)
-    (:option telega-avatar-workaround-rsvg-bugs t)
-   )
+    (setopt telega-avatar-workaround-rsvg-bugs t))
 #+end_src
 
 ** Tramp
