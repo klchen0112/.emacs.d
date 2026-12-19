@@ -269,12 +269,6 @@
       repo = "f.el";
       type = "github";
     };
-    flycheck = {
-      flake = false;
-      owner = "flycheck";
-      repo = "flycheck";
-      type = "github";
-    };
     flyover = {
       flake = false;
       owner = "konrad1977";
@@ -771,11 +765,6 @@
       owner = "emacsorphanage";
       repo = "tablist";
       type = "github";
-    };
-    tabspaces = {
-      flake = false;
-      type = "git";
-      url = "https://codeberg.org/mclear-tools/tabspaces.git";
     };
     telega = {
       flake = false;
