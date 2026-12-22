@@ -1700,11 +1700,11 @@
     "org-wiki": {
       "flake": false,
       "locked": {
-        "lastModified": 1797262397,
-        "narHash": "sha256-5mlWVwmVNj3w8uiSlEVzSl1z8Lm7kmKeIkPaYeLt0ig=",
+        "lastModified": 1797961297,
+        "narHash": "sha256-XfbGXKAmZ76ZDNZi9vtEjGsR/ZMtQYAdibTgMBq+GQU=",
         "owner": "klchen0112",
         "repo": "org-wiki",
-        "rev": "d631bd4d4320d8c90b4fd3d7b42806e6698c4ba7",
+        "rev": "bd8f35b0cf49fb1a28b45cde59700fd8b05a6cf0",
         "type": "github"
       },
       "original": {
