@@ -24,11 +24,11 @@
         "nixpkgs-stable": "nixpkgs-stable"
       },
       "locked": {
-        "lastModified": 1798090664,
-        "narHash": "sha256-/Saj6+PGcHu8OgsSWZDvDB68PCl5VVLrlD8KLJvkh+c=",
+        "lastModified": 1798695589,
+        "narHash": "sha256-HkwKZxk3k3BXtD7dSekgEB7qdnruyFn95PRo22LT2ZU=",
         "owner": "nix-community",
         "repo": "emacs-overlay",
-        "rev": "411902c8778c7e2e1f95882a8bda4b6c74a9f974",
+        "rev": "424a17f88cf9369f2f87a1778235fc6b807ecbc4",
         "type": "github"
       },
       "original": {
@@ -92,7 +92,7 @@
     "gnu-elpa-archive": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-Lzt6R3n8i/uMUSoBnqIdq7/huTCHk3v6M69Y9rlL3ZA=",
+        "narHash": "sha256-Z/o2g+ruFViMTMMmnSuGhjEdsF0kziWJAqsXMUp7gwA=",
         "type": "file",
         "url": "https://elpa.gnu.org/packages/archive-contents"
       },
@@ -104,11 +104,11 @@
     "melpa": {
       "flake": false,
       "locked": {
-        "lastModified": 1798045205,
-        "narHash": "sha256-C4qD2CaEm7xVSHtLyUeIY+PjXMb05q/TFAD4Y5KLVCU=",
+        "lastModified": 1798429694,
+        "narHash": "sha256-sCbfLcLODJ2Syq/2kdsudPJ7xWhzkNI0wVHigdbjxjg=",
         "owner": "melpa",
         "repo": "melpa",
-        "rev": "6638a308fcc0204c64a58dd6fb64e10ffb1222c5",
+        "rev": "e60a9632cbe23e1f8d1f52599aaf7369ab115de0",
         "type": "github"
       },
       "original": {
@@ -119,11 +119,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1797460341,
-        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
+        "lastModified": 1798585937,
+        "narHash": "sha256-cFFBlN1oB3vUYCTO5xXnLITRXejvLt/Nu7qx63hJFRs=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+        "rev": "0a961f2ba865a8881a7689536f72d7a37a9b0c9b",
         "type": "github"
       },
       "original": {
@@ -135,11 +135,11 @@
     },
     "nixpkgs-stable": {
       "locked": {
-        "lastModified": 1797808816,
-        "narHash": "sha256-vJFigjmXHH8iHNqF5rExgZeRZktXNgyxaGLo+jFnY28=",
+        "lastModified": 1798627441,
+        "narHash": "sha256-uL+VwtefSFGHFkQv2/jqwzHQB7WsnK2KZAVAA5dggV8=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "rev": "02a9f7a576edafdffba565cbfd9fabf5996e88f6",
         "type": "github"
       },
       "original": {
@@ -168,7 +168,7 @@
     "nongnu-elpa-archive": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-V5rtGLogEvXtnuo7rwq4wxArGJ7l5FNkalVvFvSHVEI=",
+        "narHash": "sha256-7WSrn3XHL5nHfzW5xt/vzuS+GZ5pzpixDKYEWLIBogI=",
         "type": "file",
         "url": "https://elpa.nongnu.org/nongnu/archive-contents"
       },
