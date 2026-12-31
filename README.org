@@ -316,6 +316,40 @@ load sequence.
         ring-bell-function 'ignore
         )
 #+end_src
+
+将本地开发包目录 =~/.local/share/emacs/lisp/=（及其直接子目录，以及包内的 =lisp/=
+子目录）插到 =load-path= 最前面，用于覆盖 Twist 打包的同名包；Twist 侧的
+=(:package ...)= 仍保留，继续提供依赖和跨主机/沙箱兜底。
+
+#+begin_src emacs-lisp
+  (defconst kl/local-lisp-directory
+    (expand-file-name "lisp" user-emacs-directory)
+    "Directory for locally developed Emacs Lisp packages overriding Twist.")
+
+  (defun kl/add-local-lisp-to-load-path (&optional dir)
+    "Prepend DIR and its direct package subdirectories to `load-path'.
+  Follows symlinks via `file-directory-p' and resolves real paths with
+  `file-truename' so `find-function' and `load-history' point straight at the
+  source repository.  Skips missing targets, hidden entries, and directories
+  containing `.nosearch'.  Includes a direct `lisp/' subdirectory inside a
+  package checkout when present, without recursing into unrelated subtrees
+  such as `node_modules/'."
+    (let ((root (or dir kl/local-lisp-directory)))
+      (when (file-directory-p root)
+        (let ((paths (list (directory-file-name (file-truename root)))))
+          (dolist (entry (directory-files root t "\\`[^.]"))
+            (when (and (file-directory-p entry)
+                       (not (file-exists-p (expand-file-name ".nosearch" entry))))
+              (let ((real-entry (directory-file-name (file-truename entry))))
+                (push real-entry paths)
+                (let ((nested (expand-file-name "lisp" real-entry)))
+                  (when (and (file-directory-p nested)
+                             (not (file-exists-p (expand-file-name ".nosearch" nested))))
+                    (push nested paths))))))
+          (dolist (path (nreverse paths))
+            (setq load-path (cons path (delete path load-path))))))))
+  (kl/add-local-lisp-to-load-path)
+#+end_src
 *** org-constants
 #+begin_src emacs-lisp
   (defconst kl/bib (concat "~/org/" "academic.bib"))
